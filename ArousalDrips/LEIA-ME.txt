@@ -1,0 +1,203 @@
+Arousal Drips 0.9.0 beta
+
+Requer Fallout 4 1.10.163, F4SE 0.6.23 e Sex Attributes 2.8.0.
+Instale o ZIP principal no MO2 e inicie o jogo pelo F4SE.
+O pacote contém uma DLL nativa e os assets do efeito. Pode ser usado
+junto com Anatomy e SquirtFX ou sem eles.
+
+O efeito acompanha o valor FPA_Value_Arousal da jogadora. Começa a
+85%, aumenta a frequência até 100% e para de emitir abaixo de 75%.
+Após a primeira gota, o intervalo médio cai de 7,2 s para 5 s
+conforme o arousal sobe de 85% a 100%.
+As gotas que já saíram terminam sua queda. O disparo é independente
+dos estágios do AAF. Para testar, suba o arousal a 90%, feche o
+console ou menu e observe a jogadora em terceira pessoa.
+
+Esta versão porta o gotejamento por filetes de Strands.cpp do
+Anatomy Engine 1.2.37. As gotas alongam e caem mais devagar, e
+perdem mais velocidade quando tocam o corpo. A emissão
+usa a entrada vaginal definida pelo Anatomy em relação a Pelvis_skin,
+com a correção de posição de AnatVulva quando esse osso está presente.
+A origem fica ligeiramente para fora da entrada para evitar que o
+corpo oculte a gota inteira. A colisão usa esferas calculadas pelos
+ossos das coxas da jogadora. Uma máscara fina de alfa no material
+permite ver partes do fundo através da gota.
+O log ArousalDrips.log fica em Documents/My Games/Fallout4/F4SE.
+
+Simulação adaptada de ReidenXerx (fo4-ocbpc, commit
+7d3978fc830dbe92351c3924f9ae1ab94efba0f1), baseada em OStrands de
+LilRicefield. Malhas, texturas e material de Anatomy 1.2.9.
+Consulte COPYING, Anatomy-LICENSE.txt e NOTICE.txt.
+
+Teste de molhado (desde a 0.2.0-test)
+
+Esta versão de teste muda aos poucos a transparência de uma peça vestida
+conforme o arousal. Ela não traz malha nem textura própria: para testar,
+vista uma peça cujas partes tenham os nomes da linha Shapes do arquivo
+F4SE/Plugins/ArousalDrips.ini. O padrão, Wet e WetLeg, serve para a
+Vtaw WD9 Naughty Panty Wet.
+
+O molhado começa a aparecer em 40% de arousal e fica completo em 100%.
+Leva 20 s para ficar todo molhado e 90 s para secar. Com o jogo aberto,
+mude ForceLevel para 0, 0.5 e 1 para ver a peça sumir, ficar pela metade
+e aparecer inteira. Mode=1, que muda a transparência do material, é o padrão desde a 0.2.1-test.
+O log registra as partes encontradas e o nível de molhado.
+
+Gotas novas (desde a 0.2.1-test)
+
+O fio ficou mais fino e menos opaco. Ele estica até uns 10 cm, rompe
+no meio e a parte de cima some, como se voltasse. A gota cai com a
+gravidade real e some perto do chão. Todos esses valores estão na seção
+[Drips] do ArousalDrips.ini e valem para a próxima gota, com o jogo aberto.
+
+Ajustes (0.2.2-test)
+
+O fio ficou mais grosso e estica até uns 15 cm antes de romper, para
+aparecer melhor. O molhado passa de 60% no máximo (MaxLevel), para a
+textura não ficar branca demais.
+
+Gotas no estilo do OStrands (0.3.0-test)
+
+O fio agora segue o desenho das gotas do OStrands: começa mais grosso
+e afina conforme estica, porque mantém o volume. A gota da ponta é mais
+pesada e deixa o fio reto. Ele rompe perto da origem, e o resto cai com
+a gota na frente. As gotas saem a cada 5 s no começo e a cada 3 s com
+arousal 100.
+
+Correções (0.3.1-test)
+
+O começo do fio não entorta mais para o lado: perto da saída ele ignora
+as coxas (Clearance). O material corta menos pixels, para a parte mais
+grossa não parecer uma rede. OutletOut afasta a origem da entrada, se
+a gota parecer nascer dentro do corpo.
+
+Correções (0.3.2-test)
+
+A gota da ponta mantém o tamanho enquanto o fio afina, para não parecer
+que volta para dentro. O fio sai do corpo num ritmo constante, sem ficar
+parado na entrada. O pedaço que fica preso depois de romper some em
+0,15 s. A colisão com as coxas vem desligada (ThighSize=0).
+
+Diagnóstico (0.3.3-test)
+
+Com DebugLog=1, o ArousalDrips.log anota cada gota que nasce, rompe ou
+é removida, com o motivo, e as travadas de quadro. Uma gota que some
+sem cair aparece no log como "removed (...) still attached".
+
+Correção (0.3.4-test)
+
+Algumas gotas rompiam com menos de meio segundo: um movimento do corpo
+ou uma travada de quadro esticava o fio de uma vez. Agora, enquanto
+presa, a gota acompanha o corpo (Carry), e o rompimento usa o quanto o
+fio cresceu, não o esticão do momento.
+
+Origem das gotas (0.3.5-test)
+
+Com DebugLog=1, o log mostra a cada 3 s onde a gota nasce, em relação à
+jogadora e ao osso AnatVulva. OutletBase, OutletSide, OutletForward e
+OutletUp movem a origem com o jogo aberto.
+
+Pele molhada (0.4.0-test)
+
+O ArousalDrips.esp traz a peça "Arousal Drips - Wet" (slot 58): uma película
+de molhado em cima da vulva e da parte de dentro das coxas, feita a partir do
+projeto BodySlide do Anatomy. Ela fica invisível sem arousal e vai aparecendo
+conforme o arousal sobe (seção [Wetness] do ini).
+
+1. No BodySlide, escolha o projeto "Arousal Drips Wet (Anatomy)" (grupo
+   Anatomy ou CBBE), use o mesmo preset do seu corpo e clique em Build.
+   Para os sliders do LooksMenu, marque "Build Morphs".
+2. No jogo, abra o console e digite:  help "Arousal Drips" 4
+   Pegue o código da peça (ARMO) e digite:  player.equipitem <código>
+3. Para testar sem arousal, use ForceLevel=1 no ini.
+
+O ArousalDrips.esp é ESL (não ocupa espaço na lista de plugins).
+
+Suor (0.5.0-test)
+
+A peça agora tem duas camadas: o suor (brilho fino com gotinhas na testa, nas
+dobras da virilha, no começo das coxas e no baixo ventre) e o molhado (vulva e
+fios na coxa). O suor aparece primeiro (arousal 30 a 80, seção [Sweat]) e o
+molhado depois (60 a 100, seção [Wetness]). A malha mudou: rode o Build do
+"Arousal Drips Wet (Anatomy)" de novo no BodySlide.
+
+0.5.1-test
+
+A gota nasce cerca de 1 unidade mais para a frente, logo abaixo da entrada da
+vagina (antes nascia mais atrás, entre os lábios). Com DebugLog=1 o log mostra
+"outlet minus vulva" perto de (0, -1.8, -1.0). Fios do molhado escurecem menos
+a pele e o suor brilha mais, com gotinhas juntas nas dobras da virilha.
+
+0.5.2-test
+
+O molhado e o suor usam cor de base quase preta e transparência baixa: só
+escurecem a pele de leve e nunca clareiam, então funcionam em pele clara,
+morena e negra. O suor agora é só gotinhas (sem película): a película virava
+mancha branca e apagava as tatuagens e os pelos do LooksMenu por baixo. O
+molhado também perdeu a película das coxas. As gotas foram tiradas: o molhado ficou só na vulva
+e nos fios que escorrem pela coxa, e a camada de suor está vazia ([Sweat]
+Enabled=0). O molhado usa mistura normal: o miolo do fio é uma película
+quase transparente e a beirada do fio é mais marcada e leva o brilho. Sem
+reflexo de ambiente (com o Dynamic Cubemap ele vira cromado). Gerado com
+tools/wetmesh/retex3.py no modo "blend". (A mistura pré-multiplicada foi testada e mostrava
+o cenário através da personagem: descartada.) Mais gotinhas no baixo da testa (suor) e em
+volta da vulva (molhado). As gotas somem quando um menu pausa o jogo
+(LooksMenu, inventário) e nenhuma gota nasce se a origem calculada ficar a
+mais de 25 unidades da pélvis. Os ossos (AnatVulva, Pelvis_skin, coxas) agora são
+procurados só no esqueleto: a peça molhada tem cópias desses ossos, e achar a
+cópia fazia a gota nascer longe do corpo (acima da cabeça, cortando a personagem).
+
+0.5.3-test
+- Corrigido: a gota às vezes subia em vez de cair. O plugin roda num timer e às vezes
+  recebia dois passos seguidos com tempo quase zero; a física antiga dividia o
+  movimento por esse tempo e transformava a correção do fio numa velocidade enorme
+  pra cima. Agora a simulação anda em passos fixos de 1/240 s, com limite de
+  velocidade, e um teste novo cobre passos irregulares.
+
+0.5.4-test
+- O fio da gota ficou transparente, com brilho, no lugar do fio opaco com a grade.
+  Usa o mesmo material da camada molhada (que o jogo desenha transparente) e as
+  malhas do fio ganharam um NiAlphaProperty. Fica na pasta StrandLook.
+- Brilho em estrela na gota: aparece e some aleatoriamente, como luz batendo nela
+  (Sparkle, SparkleSize, SparkleEvery e SparkleFlash no ini).
+- Fio no estilo do SquirtFX do Skyrim: bem fino, estica devagar por uns 2,7 s até
+  umas 19 unidades e só então quebra (Thickness 0.05, MinRadius 0.008, Bead 3,
+  BreakLength 20, StretchSeconds 1, StretchSpeed 0.8).
+- Mais perto do SquirtFX do Skyrim: fio quase branco e mais visível (78% de opacidade,
+  Thickness 0.08), gotas mais frequentes (SlowInterval 3, FastInterval 1), o fio
+  balança e fica para trás quando o corpo mexe (Carry 0.7) e o pedaço que cai fica
+  visível por mais tempo (FadeAfter 0.6).
+
+0.5.5-test
+- O brilho em estrela não segue mais a ponta: aparece em qualquer ponto do fio (no
+  pedaço que cai, depois que quebra), desliza um pouco pra baixo e tem tamanho
+  variado, como luz batendo no fio.
+- Fio fino acompanhante: na maioria das gotas sai junto um segundo fio bem mais fino,
+  ao lado, com tempo próprio (Companion, CompanionThickness, CompanionOffset).
+- Fio mais transparente (51% de opacidade, branco).
+- Bem menos gotas: uma a cada 6 a 10 s (SlowInterval 10, FastInterval 6), o fio fino
+  sai em metade delas (Companion 0.5) e cada gota fica pendurada mais tempo antes de
+  cair, uns 4,3 s (StretchSeconds 1.6, StretchSpeed 0.5).
+- A gota agora nasce de dentro do canal: o ponto vem dos ossos do canal do Anatomy
+  (AnatCanal_1 e AnatCanal_2), então acompanha o corpo de cada um e os morphs. Sem
+  esses ossos volta para o ponto antigo (OutletBase 2, CanalOut 2.5).
+
+0.9.0 beta (primeiro lançamento, LoversLab)
+- Mesmo conteúdo da 0.5.5-test, com DebugLog=0.
+- A camada de pele molhada fica fora do pacote ([Wetness] Enabled=0); volta numa
+  atualização quando a peça vestir sozinha.
+- Colisão com o corpo: o plugin lê o corpo construído no BodySlide quando o jogo abre
+  (PlayerCharacterAssets\FemaleBody.nif, depois CharacterAssets\FemaleBody.nif),
+  pega os vértices de cada coxa e panturrilha e monta uma corrente de esferas no osso
+  principal de cada parte (fatias de 2,5 unidades, raio no percentil 55). No jogo as
+  esferas seguem os ossos; um teste com o osso seguinte confere como ler a rotação.
+  Collision, CollisionScale e CollisionBody no ini.
+- Colisão com os morphs do LooksMenu: a cada 2 s o plugin lê a malha do corpo na memória
+  do jogo (já com os morphs), compara uma assinatura dos vértices e, se o corpo mudou,
+  monta as esferas de novo. O arquivo do corpo fica como reserva (CollisionLive).
+- Roupa cobrindo: a cada 1 s o plugin olha as malhas vestidas (menos o corpo, cópias do corpo
+  como overlays/tatuagens e nomes do CoverIgnore), leva a saída da gota para o espaço do osso
+  do quadril de cada roupa e mede o vértice mais perto na pose de referência. Abaixo de
+  CoverRadius (3) a roupa cobre: não nasce gota nova. Vale para qualquer slot e qualquer mod.
+  Malhas de pele (shader skin tint: o corpo e as partes nuas que as roupas trazem) nunca
+  contam como roupa, e o corpo da colisão é sempre uma malha de pele visível.
