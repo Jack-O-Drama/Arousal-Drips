@@ -60,7 +60,43 @@ Assert-Success 'Run drip tests'
 Assert-Success 'Give assets a standalone namespace'
 Copy-Item -LiteralPath (Join-Path $build 'ArousalDrips.dll') -Destination $natives
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ArousalDrips.ini') -Destination $natives
-# WetMesh (wet skin layer) stays out of the 0.9.0 package; it is still in the source.
+# Papyrus script for the native ArousalDrips.GetDripState (0.9.1): read by other mods, like Inner Desires.
+$compiler = Join-Path $Fallout4 'Papyrus Compiler/PapyrusCompiler.exe'
+$sources = Join-Path $Fallout4 'Data/Scripts/Source'
+$baseZip = Join-Path $sources 'Base/Base.zip'
+if (!(Test-Path -LiteralPath $compiler) -or !(Test-Path -LiteralPath $baseZip)) {
+    throw 'Papyrus compiler or Data/Scripts/Source/Base/Base.zip (Creation Kit) not found.'
+}
+# The vanilla scripts and Institute_Papyrus_Flags.flg come from Base.zip: unpack it into the build
+# folder (the game folder is left alone). F4SE's own .psc files in Data/Scripts/Source come first.
+$base = Join-Path $workspace 'build/papyrus-base'
+if (!(Test-Path -LiteralPath (Join-Path $base 'Institute_Papyrus_Flags.flg'))) {
+    New-Item -ItemType Directory -Force $base | Out-Null
+    & $SevenZip x $baseZip "-o$base" -y | Out-Null
+    Assert-Success 'Unpack Base.zip'
+}
+$flags = @(Get-ChildItem -LiteralPath $base -Recurse -Filter 'Institute_Papyrus_Flags.flg')
+if ($flags.Count -lt 1) {
+    throw 'Institute_Papyrus_Flags.flg not found in Base.zip.'
+}
+$baseDir = $flags[0].DirectoryName
+$pexDir = Join-Path $data 'Scripts'
+$pscDir = Join-Path $data 'Scripts/Source/User'
+New-Item -ItemType Directory -Force $pexDir, $pscDir | Out-Null
+$papyrus = Join-Path $PSScriptRoot 'Papyrus'
+$psc = Join-Path $papyrus 'ArousalDrips.psc'
+# The compiler takes the script name from the file's place among the import folders, so it gets the
+# bare file name, run from its own folder.
+Push-Location $papyrus
+try {
+    $arguments = @('ArousalDrips.psc', '-f=Institute_Papyrus_Flags.flg', "-i=$papyrus;$sources;$baseDir", "-o=$pexDir", '-op', '-release', '-final')
+    & $compiler @arguments
+    Assert-Success 'Compile ArousalDrips.psc'
+} finally {
+    Pop-Location
+}
+Copy-Item -LiteralPath $psc -Destination $pscDir
+# WetMesh (wet skin layer) stays out of the 0.9.x package; it is still in the source.
 Copy-Item -Path (Join-Path $PSScriptRoot 'StrandLook/*') -Destination $data -Recurse -Force   # see-through strand (0.5.4)
 Copy-Item -LiteralPath $copying -Destination (Join-Path $data 'COPYING')
 Copy-Item -LiteralPath (Join-Path $assets 'Anatomy - LICENSE.txt') -Destination (Join-Path $data 'Anatomy-LICENSE.txt')
@@ -71,8 +107,8 @@ Copy-Item -LiteralPath $PSScriptRoot -Destination $source -Recurse
 Copy-Item -LiteralPath $copying -Destination (Join-Path $source 'ArousalDrips/COPYING') -Force
 
 foreach ($package in @(
-    @{ Name = 'ArousalDrips-0.9.0-beta-MO2.zip'; Directory = $data },
-    @{ Name = 'ArousalDrips-0.9.0-beta-Source.zip'; Directory = $source }
+    @{ Name = 'ArousalDrips-0.9.1-beta-MO2.zip'; Directory = $data },
+    @{ Name = 'ArousalDrips-0.9.1-beta-Source.zip'; Directory = $source }
 )) {
     $tempZip = Join-Path $stage $package.Name
     Push-Location $package.Directory

@@ -1,4 +1,4 @@
-Arousal Drips 0.9.0 beta
+Arousal Drips 0.9.1 beta
 
 Requer Fallout 4 1.10.163, F4SE 0.6.23 e Sex Attributes 2.8.0.
 Instale o ZIP principal no MO2 e inicie o jogo pelo F4SE.
@@ -201,3 +201,23 @@ cópia fazia a gota nascer longe do corpo (acima da cabeça, cortando a personag
   CoverRadius (3) a roupa cobre: não nasce gota nova. Vale para qualquer slot e qualquer mod.
   Malhas de pele (shader skin tint: o corpo e as partes nuas que as roupas trazem) nunca
   contam como roupa, e o corpo da colisão é sempre uma malha de pele visível.
+
+0.9.1 beta
+- Estado do gotejamento para outros mods: ArousalDrips.GetDripState() (Papyrus, nativa,
+  versão 20 do plugin) devolve 0 sem gota, 1 pingando e 2 quando pingaria mas a roupa
+  cobre a saída. Usado pelo Inner Desires para os pensamentos de quando ela está pingando.
+  O pacote passa a ter Scripts\ArousalDrips.pex e o fonte em Scripts\Source\User.
+- Ao carregar o jogo, o FO4 põe a roupa no modelo um pouco depois do corpo: depois de cada
+  modelo novo / célula nova a checagem de roupa espera 3 s antes de deixar nascer gota, e
+  as gotas que estiverem saindo somem na hora em que algo passa a cobrir.
+- Roupa ignorada depois de carregar o save (só voltava a valer depois de trocar de câmera):
+  a checagem guardava para sempre a primeira leitura de cada roupa, feita antes de a roupa
+  estar presa ao esqueleto ou de receber os morphs do LooksMenu. Agora uma leitura vazia ou
+  sem osso de quadril/coxa é refeita nas checagens seguintes, e a roupa é relida sempre que
+  os vértices dela mudam (morphs aplicados depois).
+- Causa real de pingar de calça ao carregar: a primeira checagem de roupa rodava antes de o
+  plugin descobrir em que sentido o jogo guarda a rotação dos ossos (isso só era visto na
+  leitura do corpo). A roupa era lida ao contrário, dava mais de 100 unidades de distância e
+  ficava guardada assim até o modelo ser refeito (troca de câmera). Com CollisionLive=0 o
+  sentido nunca era descoberto. Agora a checagem descobre o sentido antes de medir, e relê a
+  roupa se ele mudar.

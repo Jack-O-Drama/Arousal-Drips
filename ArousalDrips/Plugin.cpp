@@ -9,6 +9,8 @@
 #include "f4se/NiMaterials.h"
 #include "f4se/NiRTTI.h"
 #include "f4se/BSGeometry.h"
+#include "f4se/PapyrusNativeFunctions.h"
+#include "f4se/PapyrusVM.h"
 #include "Drip.h"
 #include "Wetness.h"
 #include "BodyCollision.h"
@@ -34,6 +36,9 @@ namespace
     const F4SETaskInterface* tasks = nullptr;
     PTP_TIMER timer = nullptr;
     std::atomic_bool queued = false;
+    // State read by other mods through Papyrus (ArousalDrips.GetDripState, 0.9.1):
+    // 0 not dripping, 1 dripping, 2 would drip but something worn covers the outlet.
+    std::atomic_int dripState = 0;
     bool running = false;
     DWORD tickInterval = 0;
     std::FILE* logFile = nullptr;
@@ -117,7 +122,8 @@ namespace
     std::uint64_t liveSignature = 0;
     bool fromLiveBody = false;
     int loggedLiveFailure = 0;
-    bool liveBindsTransposed = false;   // How bone data reads in memory (found on the body, used for garments).
+    bool liveBindsTransposed = true;    // How bone data reads in memory (found on the body, used for garments).
+    bool bindLayoutKnown = false;       // The body has been read at least once, so the above was checked.
     BSGeometry* liveBodyShape = nullptr;
     UInt16 liveBodyVertices = 0;
     // Clothing check (0.9.0): no new drips while something worn covers the outlet.
@@ -128,10 +134,17 @@ namespace
     bool covered = false;
     std::string coveredBy;
     std::string coverSeen; // Last list of shapes the clothing check looked at (debug log).
+    // After a load or a new player model the game attaches clothing a moment later than the body:
+    // no drips until the clothing check has seen the model settled.
+    Clock::time_point coverSettledAt{};
     struct GarmentCache
     {
         const std::uint8_t* block = nullptr;
+        std::uint64_t sample = 0; // Fingerprint of some vertices: LooksMenu morphs move them in place.
         BodyMesh mesh;
+        bool transposed = false; // The bone data layout this garment was read with.
+        int misses = 0; // Reads that gave nothing usable; retried, since a garment just loaded
+                        // (for example right after a save loads) is not bound to the skeleton yet.
     };
     std::unordered_map<const BSGeometry*, GarmentCache> garments;
     float strandGloss = 1.0f, strandShine = 4.0f; // Smoothness and specular strength of the drip material.
@@ -609,8 +622,12 @@ namespace
             mesh.binds[k].t = Convert(t.pos);
             mesh.binds[k].s = t.scale;
         }
-        liveBindsTransposed = FixBindLayout(mesh);
-        if (liveBindsTransposed) {
+        const bool turned = FixBindLayout(mesh);
+        if (std::find(mesh.boneNames.begin(), mesh.boneNames.end(), "LLeg_Calf_skin") != mesh.boneNames.end()) {
+            liveBindsTransposed = turned; // Without a calf there is nothing to tell the layout by.
+            bindLayoutKnown = true;
+        }
+        if (turned) {
             static bool told = false;
             if (!told) {
                 Log("Body collision: bone data in memory reads transposed.");
@@ -637,7 +654,11 @@ namespace
         mesh.binds.resize(skin->bones.count);
         for (UInt32 k = 0; k < skin->bones.count; ++k) {
             const auto* bone = skin->bones.entries[k];
-            mesh.boneNames[k] = bone && bone->m_name.c_str() ? bone->m_name.c_str() : "";
+            if (!bone || !bone->m_name.c_str() || !*bone->m_name.c_str()) {
+                mesh = {};
+                return false; // Not bound to the skeleton yet.
+            }
+            mesh.boneNames[k] = bone->m_name.c_str();
             const auto& t = skin->boneData->transforms.entries[k].transform;
             for (int i = 0; i < 3; ++i) {
                 for (int j = 0; j < 3; ++j) {
@@ -721,6 +742,9 @@ namespace
             return skip("effect shader");
         }
         if (IgnoredGarment(shapeName)) {
+            if (std::strcmp(shapeName, "StrandShape") == 0) {
+                return; // Our own drips come and go: keep them out of the log.
+            }
             return skip("CoverIgnore");
         }
         if (std::find(skinCounts.begin(), skinCounts.end(), tri->numVertices) != skinCounts.end()) {
@@ -729,17 +753,34 @@ namespace
         const auto* data = geometry->geometryData;
         const std::uint8_t* block = data && data->vertexData ? data->vertexData->vertexBlock : nullptr;
         if (!block) {
-            return;
+            return skip("no vertex data yet");
         }
         auto& cache = garments[geometry];
-        if (cache.block != block) {
+        const std::size_t vertexSize = (geometry->vertexDesc & 0xF) * 4;
+        std::uint64_t sample = 0xCBF29CE484222325ull;
+        for (std::size_t v = 0; vertexSize >= 8 && v < tri->numVertices; v += std::max<std::size_t>(1, tri->numVertices / 24)) {
+            std::uint64_t word;
+            std::memcpy(&word, block + v * vertexSize, 8);
+            sample = (sample ^ word) * 0x100000001B3ull;
+        }
+        if (cache.block != block || cache.sample != sample || cache.transposed != liveBindsTransposed) {
             cache.block = block;
+            cache.transposed = liveBindsTransposed;
+            cache.sample = sample;
             if (!ReadSkinnedMesh(*geometry, tri->numVertices, cache.mesh)) {
                 cache.mesh = {};
             }
         }
+        // A garment that reads empty or without pelvis or thigh bones is read again on the next
+        // checks for a while: right after loading it may not be ready yet.
+        const auto miss = [&](const char* why) {
+            if (++cache.misses < 30) {
+                cache.block = nullptr;
+            }
+            return skip(why);
+        };
         if (cache.mesh.vertices.empty()) {
-            return skip("unreadable");
+            return miss("unreadable");
         }
         // Measure in the first of these bones the garment hangs from.
         constexpr const char* anchors[]{"Pelvis_skin", "Pelvis_Rear_skin", "Pelvis", "LLeg_Thigh_skin", "RLeg_Thigh_skin"};
@@ -763,8 +804,10 @@ namespace
                 return;
             }
         }
-        skip("no pelvis or thigh bone");
+        miss("no pelvis or thigh bone");
     }
+
+    void Retire(Strand& strand, const char* why);
 
     // Once a second: is anything worn over the outlet?
     void CheckCover(NiNode& root, Point outlet)
@@ -783,6 +826,15 @@ namespace
             liveBodyShape = FindBodyShape(root, nullptr, count);
             liveBodyVertices = count;
         }
+        if (!bindLayoutKnown) {
+            // Garments are measured with the bone data layout found on the body: find it first, also
+            // when CollisionLive is off.
+            BodyMesh body;
+            std::uint64_t signature = 0;
+            std::string why;
+            bool unchanged = false;
+            ReadLiveBody(root, body, signature, why, unchanged);
+        }
         std::vector<UInt16> skinCounts;
         CollectSkinCounts(root, skinCounts);
         float nearest = 1e30f;
@@ -799,6 +851,13 @@ namespace
             } else {
                 const std::string gone = coveredBy.empty() ? std::string{} : " (" + coveredBy + " gone)";
                 Log("Outlet uncovered%s: drips back.", gone.c_str());
+            }
+        }
+        if (now_covered && !covered) {
+            for (auto& strand : strands) { // Nothing hangs out of clothes that were just put on.
+                if (strand.active) {
+                    Retire(strand, "covered");
+                }
             }
         }
         covered = now_covered;
@@ -1145,6 +1204,7 @@ namespace
         liveBodyShape = nullptr;
         garments.clear();
         nextCoverCheck = {};
+        coverSettledAt = Clock::now() + std::chrono::seconds(3);
         lastTick = {};
     }
 
@@ -1356,6 +1416,7 @@ namespace
     void Update()
     {
         if (!running || !arousal) {
+            dripState.store(0);
             return;
         }
         const auto now = Clock::now();
@@ -1376,6 +1437,7 @@ namespace
         if (!hasStrands && !(arousal->value >= (emission.active ? emission.stopArousal : emission.startArousal))) {
             emission.active = false;
             emission.remaining = 0;
+            dripState.store(0);
             SetInterval(200);
             return;
         }
@@ -1394,6 +1456,7 @@ namespace
                 loggedMissingSkeleton = true;
             }
             Reset("no female player model");
+            dripState.store(0);
             SetInterval(200);
             return;
         }
@@ -1432,7 +1495,10 @@ namespace
             Log("Frame hitch: %.0f ms between updates.", dt * 1000);
         }
         CheckCover(*root, outlet);
-        if (emission.Tick(arousal->value, step, Random01()) && !covered) {
+        const bool due = emission.Tick(arousal->value, step, Random01());
+        const bool settled = !coverCheck || now >= coverSettledAt;
+        dripState.store(emission.active ? (covered ? 2 : 1) : 0);
+        if (due && !covered && settled) {
             Spawn(*root, outlet, dripSettings);
             if (Random01() < companionChance) {
                 // A much thinner thread from next to it, on its own timing (0.5.4).
@@ -1495,6 +1561,7 @@ namespace
         if (message->type == Messaging::kMessage_PreLoadGame ||
             (message->type == Messaging::kMessage_GameDataReady && !message->data)) {
             running = false;
+            dripState.store(0);
             SetInterval(0);
             Reset();
             ForgetWetShapes();
@@ -1521,12 +1588,27 @@ namespace
     }
 }
 
+namespace
+{
+    SInt32 GetDripState(StaticFunctionTag*)
+    {
+        return dripState.load();
+    }
+
+    bool RegisterPapyrus(VirtualMachine* vm)
+    {
+        vm->RegisterFunction(new NativeFunction0<StaticFunctionTag, SInt32>("GetDripState", "ArousalDrips", GetDripState, vm));
+        vm->SetFunctionFlags("ArousalDrips", "GetDripState", IFunction::kFunctionFlag_NoWait);
+        return true;
+    }
+}
+
 extern "C" __declspec(dllexport) bool F4SEPlugin_Query(const F4SEInterface* api, PluginInfo* info)
 {
     if (!api || !info) {
         return false;
     }
-    *info = {PluginInfo::kInfoVersion, "ArousalDrips", 19};
+    *info = {PluginInfo::kInfoVersion, "ArousalDrips", 20};
     return !api->isEditor && api->runtimeVersion == RUNTIME_VERSION;
 }
 
@@ -1534,11 +1616,15 @@ extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const F4SEInterface* api)
 {
     tasks = static_cast<F4SETaskInterface*>(api->QueryInterface(kInterface_Task));
     auto* messaging = static_cast<F4SEMessagingInterface*>(api->QueryInterface(kInterface_Messaging));
+    auto* papyrus = static_cast<F4SEPapyrusInterface*>(api->QueryInterface(kInterface_Papyrus));
     if (!tasks || !tasks->AddTask || !messaging) {
         return false;
     }
     OpenLog();
-    Log("Arousal Drips 0.9.0 beta");
+    Log("Arousal Drips 0.9.1 beta");
+    if (!papyrus || !papyrus->Register(RegisterPapyrus)) {
+        Log("Papyrus interface unavailable: ArousalDrips.GetDripState will not work.");
+    }
     timer = CreateThreadpoolTimer(QueueTick, nullptr, nullptr);
     return timer && messaging->RegisterListener(api->GetPluginHandle(), "F4SE", OnMessage);
 }

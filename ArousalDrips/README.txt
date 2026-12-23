@@ -1,4 +1,4 @@
-Arousal Drips 0.9.0 beta
+Arousal Drips 0.9.1 beta
 ========================
 
 Your character drips as her arousal rises. Thin, see-through strands form at the
@@ -27,7 +27,8 @@ Recommended
 - Anatomy. With it, drips start inside the canal and follow your own body and its
   BodySlide sliders. Without it, they start at a fixed point near the pelvis.
 
-No .esp, nothing to build in BodySlide.
+No .esp, nothing to build in BodySlide. The only script, ArousalDrips.pex, is for other mods
+to read the drip state (see For mod authors).
 
 
 Installation
@@ -65,6 +66,14 @@ all under [Drips]:
   Send that file when you report a problem.
 
 
+For mod authors
+---------------
+ArousalDrips.GetDripState() (global native, plugin version 20 and up) returns 0 when the
+player is not dripping, 1 while she drips and 2 when she would drip but something worn
+covers the outlet. Check F4SE.GetPluginVersion("ArousalDrips") >= 20 before calling it.
+Source: Data\Scripts\Source\User\ArousalDrips.psc.
+
+
 Known limits (beta)
 -------------------
 - Collision covers thighs and calves only (not hands, belly or butt).
@@ -81,4 +90,4 @@ Credits
 - F4SE team.
 
 Licence: GNU GPL version 3 (see COPYING and NOTICE.txt). The full source is published
-alongside as ArousalDrips-0.9.0-beta-Source.zip.
+alongside as ArousalDrips-0.9.1-beta-Source.zip.

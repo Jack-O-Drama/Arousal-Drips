@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ArousalDrips VERSION 0.9.0 LANGUAGES CXX)
+project(ArousalDrips VERSION 0.9.1 LANGUAGES CXX)
 
 set(F4SE_SDK "" CACHE PATH "F4SE 0.6.23 src directory")
 set(F4SE "${F4SE_SDK}/f4se/f4se")
@@ -12,6 +12,7 @@ if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS "${F4SE}/PluginAPI.h")
     add_library(ArousalDrips SHARED Plugin.cpp
         "${F4SE}/GameAPI.cpp" "${F4SE}/GameForms.cpp"
         "${F4SE}/GameTypes.cpp" "${F4SE}/NiTypes.cpp" "${F4SE}/NiRTTI.cpp" "${NI_OBJECTS}"
+        "${F4SE}/PapyrusVM.cpp" "${F4SE}/PapyrusValue.cpp" "${F4SE}/PapyrusArgs.cpp" "${F4SE}/PapyrusInterfaces.cpp" "${F4SE}/GameUtilities.cpp" "${F4SE}/GameExtraData.cpp"
         "${F4SE_SDK}/f4se/f4se_common/Relocation.cpp")
     target_include_directories(ArousalDrips PRIVATE "${F4SE_SDK}/f4se" "${F4SE_SDK}/common")
     target_compile_definitions(ArousalDrips PRIVATE NOMINMAX RUNTIME RUNTIME_VERSION=0x010A0A30)
